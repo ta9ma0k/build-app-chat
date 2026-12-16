@@ -1,7 +1,7 @@
 # AppSpec スキーマ具体化
 
 作成日: 2026-12-16
-前提: チャットベースのソフトウェアファクトリー。チャットUIで要望を受け、Reactアプリを生成、検証、プレビュー、承認し、ランタイムへリリースする。既存RAGアプリは基盤前提にしない。
+前提: チャットベースのソフトウェアファクトリー。チャットUIで要望を受け、Reactアプリを生成、検証、プレビュー、承認し、ランタイムへリリースする。既存RAGアプリは基盤前提にしない。サンプルアプリのため認証・認可は実装せず、単一のローカル利用者を前提とする。
 関連: `chat-factory-design.md`、`runtime-sdk-spec.md`
 
 ## 1. 設計判断（先に固定する5点）
@@ -15,7 +15,7 @@
 補足の判断:
 
 - **データモデルは「意図」までを書く。** エンティティ、フィールド、型、必須、一意、機微度、保持期間までを宣言し、物理スキーマとマイグレーションはビルダーが生成する。DDLをAppSpecに書かせると、会話で仕様化する利点が消え、マイグレーション互換判定も仕様側に漏れる。
-- **アクションの入出力は要約までを書く。** 正確な入出力スキーマはコード側の `defineAction` が正本で、AppSpecは `inputSummary` / `outputSummary` と、アクセス権、副作用、確認要否という**承認に効く属性**を持つ。ゲートでアクション名集合と属性の一致を照合する。
+- **アクションの入出力は要約までを書く。** 正確な入出力スキーマはコード側の `defineAction` が正本で、AppSpecは `inputSummary` / `outputSummary` と、トリガー、副作用、確認要否という**承認に効く属性**を持つ。ゲートでアクション名集合と属性の一致を照合する。
 - **ライブラリは名前と用途だけを書く。** 正確な版固定はロックファイルの仕事。AppSpecに版を書くと、脆弱性修正のたびに仕様変更と承認が必要になる。ただし新規ライブラリの追加自体は差分として表示し、許可リスト外は承認対象にする。
 - **受け入れ基準を仕様に含める。** `acceptanceCriteria` は検証ゲートの動作プローブの元になる。「作れた」ではなく「基準を満たした」でリリース判定するため、最低1件を必須とし、セキュリティ基準を最低1件含めることを意味検証で課す。
 - **`openQuestions` に blocking な未決が残る間はビルドへ進めない。** 会話で曖昧なまま生成に進む事故を、仕様の状態として機械的に止める。
@@ -29,9 +29,8 @@ AppSpec
 ├─ specVersion          仕様版（単調増加する整数、必須）
 ├─ title / purpose      表示名と目的
 ├─ desiredState         active | suspended
-├─ audience             公開範囲と共有先
 ├─ screens[]            画面、使う部品、呼ぶアクション
-├─ actions[]            アクションの承認属性（アクセス権、副作用、確認、スケジュール）
+├─ actions[]            アクションの承認属性（トリガー、副作用、確認、スケジュール）
 ├─ data.entities[]      エンティティ意図（フィールド、機微度、保持期間）
 ├─ capabilities         db / blob / inference / tools / externalFetch（既定は全て無効）
 ├─ components[]         部品カタログからの利用宣言
@@ -56,8 +55,6 @@ title: 株価ダッシュボード
 purpose: 主要指数とウォッチリストの終値を確認する
 desiredState: active
 
-audience:
-  visibility: private
 
 screens:
   - id: home
@@ -70,7 +67,6 @@ actions:
   - name: getState
     description: 指数とウォッチリストの現在値を返す
     trigger: user
-    access: owner
     sideEffect: read
     confirmation: never
     inputSummary: なし
@@ -78,7 +74,6 @@ actions:
   - name: addWatchlist
     description: ウォッチリストへ銘柄を追加する
     trigger: user
-    access: owner
     sideEffect: write
     confirmation: never
     inputSummary: 銘柄コードまたはティッカー
@@ -86,7 +81,6 @@ actions:
   - name: removeWatchlist
     description: ウォッチリストから銘柄を削除する
     trigger: user
-    access: owner
     sideEffect: destructive
     confirmation: always
     inputSummary: 銘柄コード
@@ -94,7 +88,6 @@ actions:
   - name: refreshPrices
     description: 終値を再取得して保存する
     trigger: scheduled
-    access: system
     sideEffect: external
     confirmation: always
     inputSummary: なし
@@ -148,8 +141,8 @@ acceptanceCriteria:
   - id: invalid-code
     statement: 存在しない銘柄コードではエラー表示になり、保存されない
     kind: functional
-  - id: private-only
-    statement: 所有者以外は画面もアクションも利用できない
+  - id: trigger-boundary
+    statement: 画面から呼べるのは trigger が user のアクションだけである
     kind: security
   - id: fetch-allowlist
     statement: 許可ドメイン以外への外部通信は行われない
@@ -182,7 +175,6 @@ openQuestions: []
     "title",
     "purpose",
     "desiredState",
-    "audience",
     "screens",
     "actions",
     "data",
@@ -216,32 +208,6 @@ openQuestions: []
       "enum": [
         "active",
         "suspended"
-      ]
-    },
-    "audience": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "visibility": {
-          "enum": [
-            "private",
-            "shared",
-            "organization",
-            "public"
-          ]
-        },
-        "sharedWith": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          },
-          "uniqueItems": true,
-          "maxItems": 100
-        }
-      },
-      "required": [
-        "visibility"
       ]
     },
     "screens": {
@@ -313,14 +279,6 @@ openQuestions: []
               "system"
             ]
           },
-          "access": {
-            "enum": [
-              "owner",
-              "shared",
-              "public",
-              "system"
-            ]
-          },
           "sideEffect": {
             "enum": [
               "none",
@@ -367,7 +325,6 @@ openQuestions: []
           "name",
           "description",
           "trigger",
-          "access",
           "sideEffect",
           "confirmation",
           "inputSummary",
@@ -388,12 +345,7 @@ openQuestions: []
             "then": {
               "required": [
                 "schedule"
-              ],
-              "properties": {
-                "access": {
-                  "const": "system"
-                }
-              }
+              ]
             }
           },
           {
@@ -763,21 +715,22 @@ openQuestions: []
 
 ## 5. スキーマ外の意味検証
 
-JSON Schemaで表現できない、または表現すべきでない検証。ビルダー投入前と承認前に必ず通す。
+JSON Schemaで表現できない、または表現すべきでない検証。ビルダー投入前と承認前に必ず通す。認証・認可を持たないため、公開範囲とアクセス権の規則は置かない。
 
 1. `appId` は作成後変更不可。変更は新規アプリとして扱う
-2. `specVersion` は前版より大きいこと。適用時に採番し、入力値が食い違えば拒否する
-3. `screens[].id`、`actions[].name`、`data.entities[].name`、`acceptanceCriteria[].id` はそれぞれ一意
-4. `screens[].actions` は `actions[].name` の部分集合。`screens[].components` は `components[].id` か標準部品カタログの部分集合
-5. `audience.visibility` が `private` のとき `sharedWith` は空、`shared` のとき1件以上、`public` のときは承認必須（危険度表参照）
-6. `trigger: user` で `sideEffect` が `external` / `destructive` のアクションは確認UI必須。`trigger: scheduled` は仕様承認をもって確認済みとし、実行時確認はしない
-7. `access: public` のアクションは `sideEffect` が `none` / `read` のみ許可。公開書き込みはMVPでは禁止
+2. `specVersion` はレジストリが採番する。新規作成は1、更新は前版+1と等しいこと。食い違えば拒否する
+3. `screens[].id`、`actions[].name`、`data.entities[].name`、同一エンティティ内のフィールド名、`acceptanceCriteria[].id`、`externalFetch[].domain` はそれぞれ一意
+4. `screens[].actions` は `actions[].name` の部分集合。`screens[].components` と `components[].id` は標準部品カタログの部分集合
+5. 画面から呼べるのは `trigger: user` のアクションだけとする。画面が `scheduled` / `system` のアクションを呼ぶ場合はエラー。どの画面からも呼ばれない `user` アクションは警告とする
+6. `trigger: user` で `sideEffect` が `external` / `destructive` のアクションは確認UI必須。`trigger: scheduled` / `system` は仕様承認をもって確認済みとし、実行時確認はしない
+7. 廃止。認証・認可を持たないため、公開アクション制限は置かない。破壊的操作の確認は規則6で扱う
 8. `capabilities.db: false` のとき `data.entities` は空。`inference.enabled: false` のとき `purposes` は空、`true` のとき1件以上
-9. `externalFetch[].domain` はホスト名のみ（パス、ワイルドカード、IPリテラル禁止）。`connectionRef` がある場合は参照先の存在と所有者を確認する
-10. `acceptanceCriteria` に `kind: security` を最低1件含む。`audience.visibility` が `private` 以外、または `externalFetch` が空でない場合は、該当するセキュリティ基準を必須とする
-11. `openQuestions` に `blocking: true` が残る間はビルド不可。プレビュー前の仕様確認で解消するか、非blockingへ降格して理由を残す
-12. フィールドの `sensitivity: sensitive` がある場合、保持期間 `retentionDays` は必須（null不可）で、ログと推論送信の対象外であることを受け入れ基準に含める
-13. 前版との差分で、エンティティやフィールドの削除、型変更、`required` 化は破壊的変更として扱い、マイグレーション計画とデータ保持の確認なしに承認できない
+9. `externalFetch[].domain` は公開ホスト名のみ。IPリテラル、`localhost`、`*.local`、`*.internal`、ラベル1つの名前、形式不正な名前は拒否する。`connectionRef` はMVPでは受理しない
+10. `acceptanceCriteria` に `kind: security` を最低1件含む。`externalFetch` が空でない場合は2件以上とする。内容の妥当性は検証ゲートで見る
+11. `openQuestions` に `blocking: true` が残る間はビルド不可。非blockingへ降格する理由は監査ログに残す
+12. フィールドの `sensitivity: sensitive` がある場合、保持期間 `retentionDays` は必須（null不可）とし、`kind: data` の受け入れ基準を1件以上含める
+13. 前版との差分で、エンティティやフィールドの削除、型変更、`required` 化、必須フィールド追加、`unique` 化、保持期間短縮は破壊的変更として扱い、マイグレーション計画とデータ保持の確認なしに承認できない。保持期間の延長は非破壊とする
+14. キー名に `key`、`token`、`password`、`secret` を含むフィールドは、スキーマ検証の前段で全オブジェクトを走査して拒否する
 
 ## 6. 差分の危険度と承認
 
@@ -785,18 +738,17 @@ JSON Schemaで表現できない、または表現すべきでない検証。ビ
 
 | パス | 危険度 | 扱い |
 |---|---|---|
-| `audience.visibility` の拡大、`sharedWith` 追加 | 高 | 明示承認必須。共有先と範囲を表示 |
 | `capabilities.externalFetch` の追加・ドメイン変更、`connectionRef` 追加 | 高 | 明示承認必須。送信先と目的を表示 |
 | `capabilities.tools` 追加、`inference.enabled` 化、`maxTier` 上昇 | 高 | 明示承認必須。コスト影響を表示 |
-| `actions[]` の `access` 拡大、`sideEffect` 強化、確認の解除 | 高 | 明示承認必須 |
+| `actions[]` の `sideEffect` 強化、確認の解除、`trigger` 変更 | 高 | 明示承認必須 |
 | エンティティ・フィールド削除、型変更、`required` 化 | 高 | 明示承認＋マイグレーション計画必須 |
 | `limits.monthlyCostCap` の引き上げ、`storageMb` の大幅増 | 中 | 承認必須。金額を表示 |
 | `libraries[]` 追加（許可リスト内）、`components[]` 追加 | 中 | 差分表示のうえ承認 |
 | 画面追加、読み取り専用アクション追加、任意フィールド追加 | 低 | プレビュー確認に含める |
 | `title`、`purpose`、`nonGoals` の文言変更 | 低 | プレビュー確認に含める |
-| 能力の無効化、ドメイン削除、共有解除、コスト上限引き下げ | 低 | 安全側の変更として即時適用可。ただし監査には残す |
+| 能力の無効化、ドメイン削除、コスト上限引き下げ | 低 | 安全側の変更として即時適用可。ただし監査には残す |
 
-原則: **能力と公開範囲が広がる変更は、プレビュー確認とは別に明示承認を取る。** 狭まる変更は止めない。
+原則: **能力と外部通信先が広がる変更は、プレビュー確認とは別に明示承認を取る。** 狭まる変更は止めない。承認は認可ではなく、単一利用者によるリリース確認である。
 
 ## 7. AppSpecからマニフェストへの変換
 
@@ -814,9 +766,9 @@ JSON Schemaで表現できない、または表現すべきでない検証。ビ
 
 ゲートでは、AppSpecのアクション属性とコード側 `defineAction` の属性、マニフェストの能力集合が一致することを照合する。不一致は必須ゲート失敗。
 
-## 8. 残る判断
+## 8. 決定事項
 
-1. **共有の単位。** `sharedWith` を利用者IDの列挙にするか、グループ参照を許すか。組織内利用を想定するならグループが要るが、MVPは列挙で足りるか
-2. **`components` の版範囲。** 部品のマイナー更新を仕様変更なしに取り込んでよいか。取り込むなら、部品側の受け入れゲート通過を条件にするか
-3. **コスト上限の通貨と粒度。** アプリ単位の月額でよいか、推論・ツール・外部fetchで分けるか。通貨は請求通貨に合わせる前提でよいか
-4. **`sensitivity` の段階。** `normal / personal / sensitive` の3段階で足りるか。RAG系アプリでは文書単位の機微度が要る可能性があり、その場合はエンティティではなく取り込み能力側の仕様に置くべきか
+1. **認証・認可は持たない。** `audience`、共有先、アクションの `access` は仕様に置かない。単一のローカル利用者を前提に、信頼できるローカル環境または閉じたネットワーク内でのみ動かす
+2. **`components` の版範囲。** 仕様には版範囲を書けるが、ビルド時に解決した正確な版を成果物へ固定する。部品更新の自動取り込みはせず、更新は修正ビルドとして扱う
+3. **コスト上限の通貨と粒度。** アプリ単位の月額上限とし、通貨はJPYとする。内訳は台帳で推論、ツール、外部fetch、ストレージ、ビルドに分けて記録する
+4. **`sensitivity` の段階。** `normal / personal / sensitive` の3段階とする。文書単位の機微度が必要になった場合は、取り込み能力側の仕様として別途追加する

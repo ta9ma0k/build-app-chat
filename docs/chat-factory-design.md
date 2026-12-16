@@ -1,6 +1,7 @@
 # チャットベース ソフトウェアファクトリー設計
 
 作成日: 2026-12-16
+前提: サンプルアプリ。認証・認可は実装せず、単一のローカル利用者が信頼できるローカル環境または閉じたネットワーク内で使う。インターネットへ直接公開しない。
 方針転換: 既存RAGアプリをベースにするのではなく、Museのようなチャットベースのソフトウェアファクトリーを新規に作る。インターフェースはチャットUI、ランタイムへReact製アプリをリリースできることを中核にする。
 
 ## 1. 製品像
@@ -53,7 +54,7 @@
 ### 3.2 エージェント オーケストレータ
 
 役割:
-- 会話からAppSpecを作る。目的、画面、データ、アクション、外部通信、権限、保持期間
+- 会話からAppSpecを作る。目的、画面、データ、アクション、外部通信、保持期間
 - 不足情報を質問し、危険な要求を止める
 - ビルダー、検証、プレビュー、リリースのジョブを進行管理する
 - 失敗理由を構造化し、自動修正と人間エスカレーションを切り替える
@@ -66,35 +67,45 @@
 アプリ仕様を宣言的に版管理する。
 
 ```yaml
+schemaVersion: "1.0"
 appId: stock-dashboard
 specVersion: 3
 title: 株価ダッシュボード
-purpose: 主要指数とウォッチリストを確認する
+purpose: 主要指数とウォッチリストの終値を確認する
+desiredState: active
 screens:
   - id: home
     title: ホーム
-    components: [index-cards, watchlist-table, chart]
+    purpose: 指数カードとウォッチリストを一覧する
+    components: [index-cards, watchlist-table, price-chart]
+    actions: [getState, addWatchlist, removeWatchlist]
 actions:
-  - id: refresh-prices
-    kind: scheduled
-    schedule: "weekday 16:00 Asia/Tokyo"
-  - id: add-watchlist
-    kind: user
-data:
-  tables:
-    - name: watchlist
-      columns: [code, name, created_at]
+  - name: refreshPrices
+    description: 終値を再取得して保存する
+    trigger: scheduled
+    sideEffect: external
+    confirmation: always
+    inputSummary: なし
+    outputSummary: 更新件数と失敗件数
+    schedule: { cron: "0 16 * * 1-5", timezone: Asia/Tokyo }
 capabilities:
-  inference: false
-  tools: [finance, web-search]
+  db: true
+  blob: false
+  inference: { enabled: false, maxTier: small, purposes: [] }
+  tools: [finance]
   externalFetch:
-    allowlist: ["query1.finance.yahoo.com"]
-permissions:
-  visibility: private
+    - domain: query1.finance.yahoo.com
+      methods: [GET]
+      purpose: 株価と指数の取得
 limits:
-  monthlyCostCap: 100
+  actionTimeoutMs: 30000
   storageMb: 100
+  monthlyCostCap: 1000
+  currency: JPY
+  maxConcurrentActions: 4
 ```
+
+完全な例とJSON Schemaは `app-spec-schema.md` §3、§4 を正本とする。
 
 AppSpecにはシークレット実値を入れない。外部通信先、ツール、推論利用、データ保持を明示し、承認対象にする。
 
@@ -128,7 +139,7 @@ Reactアプリを配信し、サーバー側能力をSDK経由で提供する。
 
 ランタイムが持つもの:
 - 静的配信とアプリルーティング
-- サーバーアクション実行。型付きRPC、入力検証、認可
+- サーバーアクション実行。型付きRPC、入力検証、トリガー検査
 - アプリ専用DB。スキーマとマイグレーションを版管理
 - Blob保存
 - LLM推論。モデル、プロンプト、コストを記録
@@ -144,10 +155,9 @@ SDKの考え方:
 
 ### 3.7 アプリレジストリ
 
-- アプリ: 所有者、タイトル、状態、公開範囲
+- アプリ: タイトル、状態
 - 版: AppSpec版、ソース、成果物、マイグレーション、ゲート結果、承認者
 - リリース: 現在版、前版、ロールバック履歴
-- 権限: 閲覧、編集、リリース、共有
 - 計測: 利用回数、エラー、コスト、定期実行結果
 - 監査: 要望、仕様変更、生成、検証、承認、リリース、停止
 
@@ -191,7 +201,7 @@ SDKの考え方:
 - ビルダーは本番へ書けない
 - アプリは他アプリとシークレットへ触れない
 - 外部通信は許可リスト方式
-- 削除、共有、外部送信、課金に関わる操作は確認を挟む
+- 削除、外部送信、課金に関わる操作は確認を挟む
 - 生成コードと依存関係はスキャンし、証跡を残す
 
 ## 6. 既存RAG設計から引き継ぐもの
@@ -201,7 +211,7 @@ SDKの考え方:
 - RAGパイプライン設計は、RAG系アプリのテンプレートとSDK能力として使う
 - 初期UI部品4種は、生成アプリの部品カタログ初期セットにできる
 - 受け入れゲートは、ビルダーの検証ゲートへ転用できる
-- TenantSpecの考え方は、AppSpecと利用者・共有範囲の仕様化へ転用できる
+- TenantSpecの考え方は、AppSpecの宣言的仕様化へ転用できる
 - OCR選定は、文書取り込み能力の実装方針として使える
 
 既存RAGアプリ自体は、将来このファクトリーで作るアプリの一例、または接続先の一つとして扱う。基盤の前提にはしない。
@@ -220,15 +230,14 @@ SDKの考え方:
 後回しにするもの:
 - 任意フレームワーク対応
 - 任意の外部API接続と認証情報持ち込み
-- 複数人での同時編集、組織向け権限の細分化
+- 認証・認可、複数人での同時編集、組織向け権限
 - アプリマーケットプレイス、課金
 - 自由なサーバーコード実行
 
-## 8. 未決事項
+## 8. 決定事項
 
-- 利用者は個人か、組織内か、外部公開か
-- ランタイム基盤を自前で持つか、既存クラウド基盤へ寄せるか
-- アプリ共有と公開範囲。URL共有、組織内共有、公開
-- 外部API接続と認証情報の扱い
-- 推論モデルとコスト上限の決め方
-- 既存RAGアプリとの関係。接続先にするか、移行対象にするか、切り離すか
+- サンプルアプリとし、認証・認可、共有、公開範囲は持たない。単一のローカル利用者を前提に、信頼できるローカル環境または閉じたネットワーク内でのみ動かす
+- ランタイム基盤は単一ホストのコンテナ構成とし、詳細は `detailed-design/01-platform-foundation.md` で定める
+- 外部API認証情報の持ち込みはMVPでは不可とする
+- 推論はプロバイダ1社を論理的なモデル階層で抽象化し、コスト上限はアプリ単位の月額（JPY）とする
+- 既存RAGアプリは切り離し、将来ファクトリーで作るアプリの一例として扱う

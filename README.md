@@ -4,12 +4,16 @@
 
 インターフェースはチャットUI。利用者がチャットで要望を伝え、ファクトリーが仕様化し、Reactアプリを生成し、検証し、プレビューを出し、承認後にランタイムへリリースする。
 
+本リポジトリの対象はサンプルアプリであり、認証・認可は実装しない。利用者は単一のローカル利用者として扱い、信頼できるローカル環境または閉じたネットワーク内でのみ動かす。インターネットへ直接公開しない。
+
 ## 設計文書
 
 - [チャットベース ソフトウェアファクトリー設計](docs/chat-factory-design.md)
 - [ランタイムとSDK仕様](docs/runtime-sdk-spec.md)
 - [AppSpecスキーマ](docs/app-spec-schema.md)
 - [ビルダーと検証ゲート仕様](docs/builder-gates-spec.md)
+- [詳細設計01: 基盤とレジストリ](docs/detailed-design/01-platform-foundation.md)
+- [詳細設計02: AppSpec意味検証テストケース表](docs/detailed-design/02-appspec-semantic-validation-tests.md)
 
 ## 中核方針
 
