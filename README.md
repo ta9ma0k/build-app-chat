@@ -15,6 +15,11 @@
 - [詳細設計01: 基盤とレジストリ](docs/detailed-design/01-platform-foundation.md)
 - [詳細設計02: AppSpec意味検証テストケース表](docs/detailed-design/02-appspec-semantic-validation-tests.md)
 
+## エージェント用プロンプト
+
+- [自律型ジェネレーティブUI RAG開発プロンプト集](docs/autonomous-rag-prompts/README.md)  
+  現状調査、情報源確認、テストケース妥当性検証、設計、データ取り込み、検索・回答・UI実装、検証、改善、リリース準備・運用を、作業ごとのプロンプトに分割したもの。
+
 ## 中核方針
 
 - チャットは入口だが、正本は仕様と成果物である。会話を直接コードへ変換せず、AppSpecを経由する
