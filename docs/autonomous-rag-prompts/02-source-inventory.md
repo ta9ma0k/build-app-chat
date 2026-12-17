@@ -7,8 +7,10 @@
 ### 入力
 
 - 現状調査レポート: `{{discovery_report}}`
+- ユースケース仕様: `{{use_case_specification}}`（`docs/use-case-specification.md`）
+- RAG要件: `{{rag_requirements}}`（`docs/rag-requirements.md`）
 - 情報源: `{{sources}}`
-- 利用者の想定質問: `{{expected_questions}}`
+- 利用者の想定質問: `{{expected_questions}}`（ユースケース検討フェーズの `eval/expected-questions.yaml`）
 - 外部送信可否: `{{external_transmission_policy}}`
 - セキュリティ制約: `{{security_constraints}}`
 

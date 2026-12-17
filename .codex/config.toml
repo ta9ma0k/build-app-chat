@@ -1,0 +1,13 @@
+# build-app-chat local Codex defaults (cost-priority).
+# Parent/orchestrator: coordination and routine judgment.
+# Escalate only design, review, and security gates to Sol high via custom agents.
+model = "gpt-6.1-terra"
+model_reasoning_effort = "medium"
+
+[agents]
+# Narrow, repeatable delegated work defaults to the efficient model.
+# Custom agent files override this per role.
+default_subagent_model = "gpt-6-luna"
+default_subagent_reasoning_effort = "low"
+max_threads = 4
+max_depth = 1

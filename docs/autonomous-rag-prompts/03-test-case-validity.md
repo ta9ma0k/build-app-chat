@@ -8,10 +8,11 @@
 
 ### 入力
 
+- ユースケース仕様: `{{use_case_specification}}`（`docs/use-case-specification.md`）
 - 情報源調査レポート: `{{source_inventory}}`
 - 情報源サンプルまたは全文: `{{sources}}`
-- 想定質問: `{{expected_questions}}`
-- 利用者と利用場面: `{{users_and_scenarios}}`
+- 想定質問: `{{expected_questions}}`（`eval/expected-questions.yaml`）
+- 利用者と利用場面: `{{users_and_scenarios}}`（ユースケース仕様から取得）
 - UI部品候補: `{{ui_components}}`
 - 情報源の版: `{{source_version}}`
 

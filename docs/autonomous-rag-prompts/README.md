@@ -17,6 +17,7 @@
 |---|---|---|
 | `00-common.md` | 共通原則・自律境界・報告形式 | 共通プロンプト |
 | `01-discovery.md` | 現状調査 | `docs/discovery.md` |
+| `01b-use-case-specification.md` | ユースケース・RAG仕様検討 | `docs/use-case-specification.md`, `docs/rag-requirements.md`, `eval/expected-questions.yaml` |
 | `02-source-inventory.md` | 情報源確認 | `docs/source-inventory.md` |
 | `03-test-case-validity.md` | テストケース作成・妥当性検証 | `eval/test-cases.yaml`, `docs/test-case-validity.md` |
 | `04-design.md` | 設計 | 設計文書群、スキーマ |
@@ -30,6 +31,7 @@
 
 ```text
 現状調査
+→ ユースケース・RAG仕様検討
 → 情報源確認
 → テストケース作成・妥当性検証
 → 設計

@@ -7,6 +7,8 @@
 ### 入力
 
 - 現状調査レポート: `{{discovery_report}}`
+- ユースケース仕様: `{{use_case_specification}}`（`docs/use-case-specification.md`）
+- RAG要件: `{{rag_requirements}}`（`docs/rag-requirements.md`）
 - 情報源調査レポート: `{{source_inventory}}`
 - テストケース: `{{test_cases}}`
 - テストケース妥当性レポート: `{{test_case_validity_report}}`
